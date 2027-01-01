@@ -148,7 +148,9 @@ public static class InstallPlan
                 StepKind.Console));
         }
 
-        if (enrollSteps.Count > 0 && s.Network is NetworkPolicy.DoppioFilter or NetworkPolicy.RistrettoGate)
+        // Also when nobody is enrolled in this run: the accounts may have been
+        // enrolled before, by hand or by an older version without the index.
+        if (s.Network is NetworkPolicy.DoppioFilter or NetworkPolicy.RistrettoGate)
         {
             enrollSteps.Add(new Step(
                 "Rebuild the enrollment index",
@@ -484,6 +486,36 @@ public static class InstallPlan
         }
 
         return steps;
+    }
+
+    /// <summary>
+    /// What to say after an uninstall ran. The same for both pages that run
+    /// one: after a failed stage the reminder about lsass protection used to be
+    /// missing, and "reboot now" was printed whatever had happened.
+    /// </summary>
+    public static IReadOnlyList<string> UninstallEpilogue(int failedSteps, bool lsassProtectionOff)
+    {
+        var lines = new List<string>();
+        if (failedSteps > 0)
+        {
+            lines.Add($"{failedSteps} step(s) FAILED, so something of this project is still registered.");
+            lines.Add("Read the lines above, fix the cause and run the uninstall again BEFORE you");
+            lines.Add("reboot. Do not delete any DLL from System32 yet: what still names it would");
+            lines.Add("look for a file that is gone.");
+        }
+        else
+        {
+            lines.Add("Reboot now. Delete the DLLs from System32 after that, not before.");
+        }
+
+        if (lsassProtectionOff)
+        {
+            lines.Add("");
+            lines.Add("LSA protection (RunAsPPL) is still OFF on this machine. When everything is");
+            lines.Add("uninstalled, set RunAsPPL to 1 under");
+            lines.Add("HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa and reboot once more.");
+        }
+        return lines;
     }
 
     private static Step SubAuthUninstallStep(string doppio) => new(

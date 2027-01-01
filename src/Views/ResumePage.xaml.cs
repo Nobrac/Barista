@@ -157,23 +157,29 @@ public partial class ResumePage : UserControl, IWizardPage
         Append("");
         Append("=== Uninstall");
 
+        var failed = 0;
         foreach (var step in steps)
         {
             Append($"--- {step.Title}");
             try
             {
                 var r = await ProcessRunner.RunStepAsync(step, Append);
+                if (!r.Ok) failed++;
                 Append(r.Ok ? "    Done." : $"    FAILED (exit {r.ExitCode}).");
             }
             catch (Exception ex)
             {
+                failed++;
                 Append($"    FAILED: {ex.Message}");
             }
         }
 
         Append("");
-        Append("Reboot now. Delete the DLLs from System32 after that, not before.");
-        StateStore.Clear();
+        foreach (var line in InstallPlan.UninstallEpilogue(failed, Preflight.RunAsPpl() == 0))
+            Append(line);
+
+        // Kept after a failure, so the next start comes back to this page.
+        if (failed == 0) StateStore.Clear();
     }
 
     private void OnForget(object sender, RoutedEventArgs e)

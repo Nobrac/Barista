@@ -122,7 +122,10 @@ public static class BuildRunner
         Action<string> onLine,
         CancellationToken ct = default)
     {
-        var script = Path.Combine(Path.GetTempPath(), $"doppio-build-{Guid.NewGuid():N}.bat");
+        // Not %TEMP%: this runs elevated, and there any process of the user
+        // could change the file between writing and running it.
+        StateStore.EnsureFolder();
+        var script = Path.Combine(StateStore.Folder, $"doppio-build-{Guid.NewGuid():N}.bat");
 
         var sb = new StringBuilder();
         sb.AppendLine("@echo off");
@@ -148,6 +151,7 @@ public static class BuildRunner
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
             };
+            psi.ArgumentList.Add("/d");      // no AutoRun from the user's registry
             psi.ArgumentList.Add("/c");
             psi.ArgumentList.Add(script);
 

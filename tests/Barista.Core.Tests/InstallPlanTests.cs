@@ -95,6 +95,32 @@ public class InstallPlanTests
     }
 
     [Fact]
+    public void The_index_is_rebuilt_for_accounts_that_were_enrolled_before_this_run()
+    {
+        var state = Defaults();
+        state.Network = NetworkPolicy.RistrettoGate;
+
+        var ids = Ids(state);
+        var stage = InstallPlan.BuildStages(state).Single(s => s.Id == StageId.Enrollment);
+
+        Assert.Equal(["/reindex"], Assert.Single(stage.Steps).Arguments);
+        Assert.True(ids.IndexOf(StageId.Enrollment) < ids.IndexOf(StageId.NetworkPolicy));
+    }
+
+    [Fact]
+    public void An_uninstall_that_failed_does_not_ask_for_a_reboot()
+    {
+        var failed = string.Join("\n", InstallPlan.UninstallEpilogue(1, lsassProtectionOff: true));
+        Assert.DoesNotContain("Reboot now", failed);
+        Assert.Contains("FAILED", failed);
+        Assert.Contains("RunAsPPL", failed);
+
+        var clean = string.Join("\n", InstallPlan.UninstallEpilogue(0, lsassProtectionOff: false));
+        Assert.Contains("Reboot now", clean);
+        Assert.DoesNotContain("RunAsPPL", clean);
+    }
+
+    [Fact]
     public void Deny_rights_are_one_step_per_account_and_carry_the_keep_network_choice()
     {
         var state = Defaults();

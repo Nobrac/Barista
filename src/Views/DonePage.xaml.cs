@@ -108,21 +108,25 @@ public partial class DonePage : UserControl, IWizardPage
             Dispatcher.Invoke(() => UninstallLog.Text = log.ToString());
         }
 
+        var failed = 0;
         foreach (var step in steps)
         {
             Append($"=== {step.Title}");
             try
             {
                 var r = await ProcessRunner.RunStepAsync(step, Append);
+                if (!r.Ok) failed++;
                 Append(r.Ok ? "    Done." : $"    FAILED (exit {r.ExitCode}).");
             }
             catch (Exception ex)
             {
+                failed++;
                 Append($"    FAILED: {ex.Message}");
             }
         }
 
         Append("");
-        Append("Reboot now. Delete the DLLs from System32 after that, not before.");
+        foreach (var line in InstallPlan.UninstallEpilogue(failed, Preflight.RunAsPpl() == 0))
+            Append(line);
     }
 }

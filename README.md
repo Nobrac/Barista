@@ -27,6 +27,10 @@ machine you run it on needs administrator rights and nothing else: no git,
 1. Download `Barista.exe` and `SHA256SUMS` from the release page.
 2. Compare: `certutil -hashfile Barista.exe SHA256` must print the value
    `SHA256SUMS` lists for `Barista.exe`.
+   Stronger, because it does not rely on the release page: with the
+   [GitHub CLI](https://cli.github.com), on any machine,
+   `gh attestation verify Barista.exe --repo Nobrac/Barista` proves that the
+   exe was built by this repository's release workflow.
 3. Snapshot the VM, then right-click `Barista.exe` → *Run as administrator*.
 
 CI compiles Doppio and Ristretto from the commits pinned in
@@ -36,6 +40,20 @@ the SHA-256 of every file. The wizard's Integrity page unpacks them into
 administrators), reads every file back and compares hashes. Continue stays off
 unless all of them match. The check runs again after every reboot and before
 every stage.
+
+### Where it runs from
+
+The first start only copies `Barista.exe` to
+`%ProgramFiles%\TheAdminCafe\Barista\app\<id>`, which only administrators can
+write to, starts the copy and ends. Downloads and `%TEMP%` are writable by every
+program you run, and an elevated installer that loads DLLs from there, or that
+`RunOnce` starts from there after a reboot, hands those programs administrator
+rights. The copy unpacks its DLLs next to itself and drops .NET and PowerShell
+settings from the user's environment for everything it starts.
+
+This protects every start after the first. A program that replaces the download
+before you run it still wins, which is what step 2 is for, and UAC itself is not
+a security boundary against programs running as the same administrator.
 
 To make a release, push a tag `v*`. [`release.yml`](.github/workflows/release.yml)
 checks out both repositories at their pins, runs
@@ -153,7 +171,8 @@ SYSTEM and Administrators can change, even if someone created it first, and
 files in it that neither of them owns are deleted before anything is read.
 
 When a reboot is pending, Barista also sets a value under
-`HKLM\...\CurrentVersion\RunOnce` so the window opens after the next logon.
+`HKLM\...\CurrentVersion\RunOnce` so the window opens after the next logon. It
+names `resume.cmd` next to the protected copy, never the file you downloaded.
 The value deletes itself when it fires. If it never fires, starting Barista by
 hand finds the record and offers to continue.
 
@@ -223,6 +242,7 @@ core/                  everything that decides what happens to the machine
   InstallPlan.cs         the stage plan and the recovery plan
   StageRunner.cs         runs one stage, stops at the first failure, saves
   StateStore.cs          the pending-run record and the RunOnce entry
+  ProtectedCopy.cs       the copy under Program Files that does the work
   ProcessRunner.cs       runs the repo's own scripts
   BuildRunner.cs         builds Doppio and Ristretto through vcvars64
 src/                   the WPF wizard - windows, pages, dialogs

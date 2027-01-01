@@ -57,6 +57,63 @@ jobs:
           -p:EnableCompressionInSingleFile=true
           -o wizard-out
 
+      # The real exe, started from a user folder with a planted .NET setting:
+      # what runs afterwards has to be the copy under Program Files, with
+      # WPF's native DLLs loaded from next to it and not from %TEMP%. Then the
+      # same through resume.cmd, the way RunOnce starts it after a reboot.
+      - name: The wizard runs from the protected copy
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:ProgramFiles 'TheAdminCafe\Barista\app'
+          $downloads = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'downloads')
+          Copy-Item wizard-out/Barista.exe $downloads
+          $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $env:RUNNER_TEMP 'planted'
+
+          function Assert-Copy($what, $module) {
+            $native = $null
+            foreach ($i in 1..60) {
+              Start-Sleep 1
+              $p = @(Get-Process Barista -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$app\*" })
+              if ($p.Count -eq 1) {
+                $native = @($p[0].Modules | Where-Object ModuleName -like $module)
+                if ($native) { break }
+              }
+            }
+            if (-not $native) {
+              Get-Process Barista -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "running: $($_.Path)" }
+              throw "${what}: no wizard with $module loaded is running from $app"
+            }
+            Write-Host "${what}: $($p[0].Path)"
+            Write-Host "  $($native[0].FileName)"
+            $folder = Split-Path $p[0].Path
+            if ($native[0].FileName -notlike "$folder\*") { throw "${what}: $module comes from $($native[0].FileName)" }
+            $user = @($p[0].Modules | Where-Object { $_.FileName -match '\\Users\\|\\planted\\|\\Temp\\' })
+            if ($user) { throw "${what}: loaded from a user folder: $($user.FileName -join ', ')" }
+            $command = (Get-CimInstance Win32_Process -Filter "ProcessId=$($p[0].Id)").CommandLine
+            Write-Host "  $command"
+            $p[0] | Stop-Process -Force
+            $p[0].WaitForExit()
+            $folder
+          }
+
+          Start-Process (Join-Path $downloads 'Barista.exe')
+          $folder = @(Assert-Copy 'First start' 'wpfgfx*')[-1]
+          $want = (Get-FileHash wizard-out/Barista.exe).Hash
+          if ((Get-FileHash "$folder\Barista.exe").Hash -ne $want) { throw 'the copy differs from the original' }
+          foreach ($path in $app, $folder, "$folder\runtime", "$folder\Barista.exe", "$folder\resume.cmd") {
+            foreach ($rule in (Get-Acl $path).Access) {
+              if ($rule.IdentityReference.Value -notmatch 'SYSTEM$|Administrators$' -and
+                  $rule.FileSystemRights -match 'Write|Modify|FullControl|Delete|ChangePermissions|TakeOwnership') {
+                throw "$path is writable by $($rule.IdentityReference)"
+              }
+            }
+          }
+
+          Start-Process "$env:SystemRoot\System32\cmd.exe" -ArgumentList '/d', '/c', "`"`"$folder\resume.cmd`"`""
+          # There is no pending run here, so it stops at the message that says so,
+          # before WPF draws anything. That it is the copy is what counts.
+          Assert-Copy 'After a reboot' 'Barista.exe' | Out-Null
+
       - name: Upload
         uses: actions/upload-artifact@v6
         with:

@@ -14,6 +14,9 @@
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
 
+    <!-- In front of the Main that WPF generates for App.xaml. See Program.cs. -->
+    <StartupObject>Barista.Program</StartupObject>
+
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>Barista</AssemblyName>
     <RootNamespace>Barista</RootNamespace>

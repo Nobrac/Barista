@@ -205,14 +205,16 @@ public static class StateStore
         EnsureFolder();
         File.WriteAllText(FilePath, Serialize(state));
 
-        // The exe that is running now, never a path read back from the record:
-        // RunOnce under HKLM starts it as administrator at the next logon.
-        if (armRunOnce) ArmRunOnce(Environment.ProcessPath);
+        // The copy that is running now, never a path read back from the record:
+        // RunOnce under HKLM starts it as administrator at the next logon,
+        // without asking. That is also why it has to be the copy under Program
+        // Files and not the download: see ProtectedCopy.
+        if (armRunOnce) ArmRunOnce(ProtectedCopy.ResumeCommand());
     }
 
-    private static void ArmRunOnce(string? exePath)
+    private static void ArmRunOnce(string? command)
     {
-        if (exePath is not { Length: > 0 } || !File.Exists(exePath)) return;
+        if (command is null) return;
 
         try
         {
@@ -220,7 +222,7 @@ public static class StateStore
             // RunOnce deletes the value as it runs it, which is the semantic
             // we want: if the user never continues, nothing lingers in the
             // registry of a machine that may outlive this experiment.
-            key?.SetValue(RunOnceValue, $"\"{exePath}\" /resume", RegistryValueKind.String);
+            key?.SetValue(RunOnceValue, command, RegistryValueKind.String);
         }
         catch
         {
