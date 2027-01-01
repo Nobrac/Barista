@@ -15,6 +15,9 @@ on:
 
 permissions:
   contents: write
+  # For the build provenance attestation below.
+  id-token: write
+  attestations: write
 
 jobs:
   release:
@@ -101,6 +104,18 @@ jobs:
           [IO.File]::WriteAllLines("$out/SHA256SUMS", $lines)
           Get-Content "$out/SHA256SUMS"
 
+      # SHA256SUMS sits on the same page as the exe, so whoever can replace one
+      # can replace both. The attestation is signed by GitHub for this workflow
+      # and this commit, and is stored apart from the release:
+      #   gh attestation verify Barista.exe --repo Nobrac/Barista
+      - name: Attest where the files were built
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            release-out/Barista.exe
+            release-out/SHA256SUMS
+            release-out/payload-manifest.json
+
       - uses: actions/upload-artifact@v6
         with:
           name: barista-standalone-${{ steps.pins.outputs.version }}
@@ -117,5 +132,5 @@ jobs:
         run: >
           gh release create $env:GITHUB_REF_NAME --draft --verify-tag
           --title "Barista ${{ steps.pins.outputs.version }}"
-          --notes "Standalone: no git, no .NET, no compiler needed. Doppio ${{ steps.pins.outputs.doppio }}, Ristretto ${{ steps.pins.outputs.ristretto }}. Compare Barista.exe with SHA256SUMS before running it."
+          --notes "Standalone: no git, no .NET, no compiler needed. Doppio ${{ steps.pins.outputs.doppio }}, Ristretto ${{ steps.pins.outputs.ristretto }}. Before running it: gh attestation verify Barista.exe --repo ${{ github.repository }}, or compare it with SHA256SUMS."
           release-out/Barista.exe release-out/SHA256SUMS release-out/payload-manifest.json

@@ -103,6 +103,8 @@ public static class ProcessRunner
             StandardErrorEncoding = Encoding.UTF8,
         };
 
+        SystemTools.CleanPowerShellEnvironment(psi);
+
         psi.ArgumentList.Add("-NoProfile");
         psi.ArgumentList.Add("-NonInteractive");
         psi.ArgumentList.Add("-ExecutionPolicy");

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.IO;
 using System.Security.Principal;
 using Microsoft.Win32;
@@ -365,6 +366,43 @@ public static class Preflight
     }
 
     /// <summary>
+    /// Enabled accounts that sign in with a Microsoft account. They get no 2FA
+    /// tile, enrolled or not.
+    /// </summary>
+    public static IReadOnlyList<string> MicrosoftAccounts()
+        => RunPowerShell("Get-LocalUser | Where-Object { $_.Enabled -and "
+                         + "\"$($_.PrincipalSource)\" -eq 'MicrosoftAccount' } | "
+                         + "Select-Object -ExpandProperty Name");
+
+    /// <summary>
+    /// What this machine is joined to, or null. The same two questions
+    /// install-doppio.ps1 -EnableFilter asks.
+    /// </summary>
+    public static string? DirectoryJoin()
+    {
+        if (NetGetJoinInformation(null, out var name, out var status) == 0)
+        {
+            var joinedTo = Marshal.PtrToStringUni(name);
+            NetApiBufferFree(name);
+            if (status == NetSetupDomainName) return $"the domain '{joinedTo}'";
+        }
+
+        using var entra = Registry.LocalMachine.OpenSubKey(
+            @"SYSTEM\CurrentControlSet\Control\CloudDomainJoin\JoinInfo");
+        return entra?.SubKeyCount > 0 ? "Entra ID" : null;
+    }
+
+    private const int NetSetupDomainName = 3;
+
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int NetGetJoinInformation(string? server, out nint name, out int status);
+
+    [DllImport("netapi32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int NetApiBufferFree(nint buffer);
+
+    /// <summary>
     /// Runs a snippet and returns its non-empty stdout lines. Any failure is a
     /// cosmetic loss: every caller here degrades to a weaker check or a
     /// free-text box, and the install scripts validate properly regardless.
@@ -386,6 +424,7 @@ public static class Preflight
                 RedirectStandardError = false,
                 CreateNoWindow = true,
             };
+            SystemTools.CleanPowerShellEnvironment(p.StartInfo);
             p.StartInfo.ArgumentList.Add("-NoProfile");
             p.StartInfo.ArgumentList.Add("-NonInteractive");
             p.StartInfo.ArgumentList.Add("-ExecutionPolicy");
@@ -562,6 +601,25 @@ public static class Preflight
         // Said here, with names, while it is still cheap to fix.
         if (state.InstallCredentialProvider && state.EnableProviderFilter)
         {
+            // The tile is for local accounts only, and the filter hides the rest.
+            var joined = DirectoryJoin();
+            if (joined is not null)
+                checks.Add(new Check("Domain or Entra users", CheckLevel.Block,
+                    $"This machine is joined to {joined}.",
+                    "The 2FA tile only serves local accounts, so nobody else could sign in at the "
+                    + "console or over RDP once it is the only option. Leave the filter off, or use a "
+                    + "machine that is not joined. To do it anyway, run install-doppio.ps1 "
+                    + "-EnableFilter -LocalAccountsOnly by hand."));
+
+            var microsoft = MicrosoftAccounts();
+            if (microsoft.Count > 0)
+                checks.Add(new Check("Microsoft accounts", CheckLevel.Block,
+                    "Enabled accounts that sign in with a Microsoft account: "
+                    + string.Join(", ", microsoft),
+                    "They get no 2FA tile, enrolled or not, so they could not sign in once it is the "
+                    + "only option. Switch them to a local account, disable them, or leave the "
+                    + "filter off."));
+
             var unenrolled = UnenrolledEnabledAccounts()
                 .Where(n => !state.AccountsToEnroll.Contains(n, StringComparer.OrdinalIgnoreCase))
                 .ToArray();

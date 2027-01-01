@@ -296,8 +296,8 @@ public partial class InstallPage : UserControl, IWizardPage
         _runner.Save(armRunOnce: true);
         MessageBox.Show(
             "Saved. Restart when you are ready.\n\n"
-            + "This tool opens again after the next logon to continue. If it does not - the exe "
-            + "moved, or the RunOnce entry was cleared - just start it by hand and it will find "
+            + "This tool opens again after the next logon to continue. If it does not - the "
+            + "RunOnce entry was cleared, or this is a developer build - just start it by hand and it will find "
             + "the pending run.\n\n"
             + $"The record is at:\n{StateStore.FilePath}",
             "Barista", MessageBoxButton.OK, MessageBoxImage.Information);

@@ -175,7 +175,8 @@ public partial class SourcePage : UserControl, IWizardPage
     /// </summary>
     private static string? Guess(string folderName, params string[] markers)
     {
-        var dir = AppContext.BaseDirectory;
+        // The folder Barista was started from, not the protected copy's own.
+        var dir = ProtectedCopy.StartedFrom() ?? AppContext.BaseDirectory;
 
         for (var i = 0; i < 6 && dir is { Length: > 0 }; i++)
         {
